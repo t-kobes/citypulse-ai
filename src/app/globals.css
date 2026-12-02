@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-onest), ui-sans-serif, system-ui, sans-serif;
+
+  --color-bg: #070b14;
+  --color-panel: #0d1424;
+  --color-panel-2: #111a2e;
+  --color-line: rgb(148 163 184 / 0.14);
+  --color-line-strong: rgb(148 163 184 / 0.28);
+  --color-ink: #e6edf7;
+  --color-muted: #8b98ae;
+  --color-faint: #5b6782;
+  --color-accent: #7dd3fc;
+}
+
+html {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  min-height: 100dvh;
+  background:
+    radial-gradient(1200px 600px at 70% -10%, rgb(56 189 248 / 0.07), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgb(244 63 94 / 0.05), transparent 60%),
+    var(--color-bg);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* пульс «в эфире» */
+@keyframes live {
+  0% {
+    box-shadow: 0 0 0 0 rgb(52 211 153 / 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgb(52 211 153 / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(52 211 153 / 0);
+  }
+}
+
+.live-dot {
+  animation: live 2s ease-out infinite;
+}
+
+/* новый инцидент мягко подсвечивается при появлении */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise {
+  animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot,
+  .rise {
+    animation: none;
+  }
+}
+
+/* карта: подстраиваем элементы MapLibre под тёмную тему */
+.maplibregl-ctrl-attrib {
+  background: rgb(7 11 20 / 0.7) !important;
+  color: var(--color-faint) !important;
+  font-size: 10px !important;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: var(--color-muted) !important;
+}
+
+.maplibregl-ctrl-group {
+  background: var(--color-panel-2) !important;
+  border: 1px solid var(--color-line) !important;
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top-color: var(--color-line) !important;
+}
+
+.maplibregl-ctrl-icon {
+  filter: invert(0.85);
+}
+
+.maplibregl-popup-content {
+  background: var(--color-panel-2) !important;
+  color: var(--color-ink) !important;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 10px !important;
+  padding: 10px 12px !important;
+  font-family: var(--font-sans);
+}
+
+.maplibregl-popup-tip {
+  border-top-color: var(--color-panel-2) !important;
+  border-bottom-color: var(--color-panel-2) !important;
+}
