@@ -33,6 +33,8 @@
 - **Разбор** — что происходит, почему и когда станет лучше. ИИ отвечает строго по схеме; если он недоступен, тот же разбор строят правила.
 - **Поручения** — Департамент экологии, Управление образования, здравоохранение, коммунальные службы, ДЧС (только при «Опасно»). У каждого поручения статус; при желании оно дублируется в Telegram-канал дежурной смены.
 - **Почему такой воздух** — ветер, температурная инверсия и высота слоя перемешивания: Алматы стоит в котловине, и зимой смог держит погода.
+- **ИИ-ассистент** — чат, который отвечает по живым данным: где хуже всего и почему, сколько дают машины, какие поручения дать службам, сводка для акима. На каждый вопрос собирается свежая сводка, ответ идёт потоком.
+- **Дороги и транспорт** — средняя скорость на восьми магистралях (TomTom), дороги на карте окрашены по загрузке, NO₂ как след выхлопов и **оценка** доли машин в PM2.5. База оценки — локдаун весны 2020 года: когда машин почти не стало, PM2.5 в Алматы снизился на 21% (Kerimray и др., 2020); дальше поправки на сезон, загрузку дорог и NO₂.
 - **Учения** — летом воздух чистый, поэтому любой может запустить учебный инцидент на 30 минут и пройти весь порядок действий.
 - **История и прогноз** — неделя назад и трое суток вперёд на одном графике, с линией ПДК РК.
 
@@ -59,13 +61,13 @@ Supabase pg_cron ── каждые 10 мин ──► POST /api/collect (се
 
 ## Стек
 
-Next.js 16 (App Router, server actions) · React 19 · TypeScript · Tailwind CSS 4 · MapLibre GL и OpenFreeMap · Supabase (Postgres, RLS, pg_cron, pg_net, Vault) · Gemini API · Vercel
+Next.js 16 (App Router, server actions, стриминг) · React 19 · TypeScript · Tailwind CSS 4 · MapLibre GL и OpenFreeMap · Supabase (Postgres, RLS, pg_cron, pg_net, Vault) · Gemini API · Vercel
 
 ## Структура
 
 ```
 src/
-  app/                страница, server actions, /api/collect
+  app/                страница, server actions, /api/collect, /api/chat
   components/         карта, районы, инциденты, график, погода
   lib/
     aqi.ts            шкала AQI, уровни, нормы
@@ -74,6 +76,8 @@ src/
     sources.ts        WAQI, Sensor.Community, Open-Meteo
     collect.ts        сборщик: снимок, история, инциденты
     analysis.ts       разбор: ИИ по схеме и запасные правила
+    traffic.ts        загрузка дорог и оценка вклада транспорта
+    brief.ts          сводка живых данных для ИИ-ассистента
   data/districts.json границы районов
 supabase/migrations/  таблицы, история, расписание сбора
 ```
@@ -91,7 +95,7 @@ npm test                     # шкала AQI, районы, правила ин
 
 ## Данные
 
-Станции — [WAQI](https://aqicn.org) (Казгидромет, AirKaz, посольство США) и [Sensor.Community](https://sensor.community). Модель и погода — [Open-Meteo](https://open-meteo.com) (CAMS). Карта — © [OpenStreetMap](https://www.openstreetmap.org/copyright), [OpenFreeMap](https://openfreemap.org).
+Станции — [WAQI](https://aqicn.org) (Казгидромет, AirKaz, посольство США) и [Sensor.Community](https://sensor.community). Модель, NO₂ и погода — [Open-Meteo](https://open-meteo.com) (CAMS). Скорость на дорогах — [TomTom Traffic](https://developer.tomtom.com). Карта — © [OpenStreetMap](https://www.openstreetmap.org/copyright), [OpenFreeMap](https://openfreemap.org).
 
 ## Лицензия
 
