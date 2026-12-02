@@ -4,7 +4,7 @@ import { districtName } from "./districts.ts";
 import { median } from "./geo.ts";
 import { serviceById, SERVICES } from "./services.ts";
 import type { Live } from "./snapshot.ts";
-import { almatyHour } from "./time.ts";
+import { almatyHour, formatDateTime } from "./time.ts";
 import { factors, smogWindow } from "./weather.ts";
 
 // Сводка живых данных для ИИ-ассистента: компактный текст, из которого модель отвечает
@@ -82,7 +82,7 @@ export function brief(live: Live, incidents: IncidentWithDispatches[], now: Date
       const where = i.kind === "forecast" ? "Алматы" : districtName(i.district);
       const sent = i.city_dispatches.map((d) => `${serviceById(d.service)?.name ?? d.service} — ${STATUS[d.status]}`);
       lines.push(
-        `- ${KIND[i.kind]}, ${where}, AQI ${i.aqi}, открыт ${i.opened_at}. ${i.analysis?.summary ?? ""} Поручения: ${sent.length ? sent.join("; ") : "ещё не отправлены"}.`,
+        `- ${KIND[i.kind]}, ${where}, AQI ${i.aqi}, открыт ${formatDateTime(i.opened_at)} по Алматы. ${i.analysis?.summary ?? ""} Поручения: ${sent.length ? sent.join("; ") : "ещё не отправлены"}.`,
       );
     }
   } else {
