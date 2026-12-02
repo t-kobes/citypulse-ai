@@ -94,3 +94,33 @@ test("окно смога в прогнозе", () => {
   assert.deepEqual(smogWindow(pts), { start: "2026-12-02T20:00", end: "2026-12-02T22:00", peakPm25: 90 });
   assert.equal(smogWindow(pts.map((p) => ({ ...p, pm25: 10 }))), null);
 });
+
+test("сводка по дорогам и загруженность", async () => {
+  const { summarize, flowRatio } = await import("./traffic.ts");
+  const s = summarize([
+    { id: "a", name: "A", speed: 30, freeFlow: 60, coords: [] },
+    { id: "b", name: "B", speed: 50, freeFlow: 60, coords: [] },
+    { id: "c", name: "C", speed: 0, freeFlow: 0, coords: [] },
+  ]);
+  assert.equal(s?.avgSpeed, 40);
+  assert.equal(s?.avgFreeFlow, 60);
+  assert.equal(s?.congestion, 0.33);
+  assert.equal(s?.roads.length, 2);
+  assert.equal(summarize([]), null);
+  assert.equal(flowRatio({ speed: 90, freeFlow: 60 }), 1);
+});
+
+test("оценка вклада транспорта", async () => {
+  const { transportShare } = await import("./traffic.ts");
+  // зимой без пробок и при обычном NO₂ — ниже базы, летом в пробку — выше
+  const winterCalm = transportShare({ congestion: 0, hour: 14, heating: true, no2Ratio: 1 });
+  const summerJam = transportShare({ congestion: 0.6, hour: 18, heating: false, no2Ratio: 1.3 });
+  assert.ok(winterCalm.share < 21, `зима ${winterCalm.share}`);
+  assert.ok(summerJam.share > 30, `лето ${summerJam.share}`);
+  assert.ok(winterCalm.low < winterCalm.share && winterCalm.share < winterCalm.high);
+  // без данных о дорогах работает поправка по часу суток
+  const night = transportShare({ congestion: null, hour: 3, heating: true, no2Ratio: null });
+  const rush = transportShare({ congestion: null, hour: 8, heating: true, no2Ratio: null });
+  assert.ok(night.share < rush.share);
+  assert.ok(rush.basis.includes("час пик"));
+});

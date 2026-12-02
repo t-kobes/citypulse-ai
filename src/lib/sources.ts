@@ -1,4 +1,6 @@
 import { aqiToPm25, pm25ToAqi } from "./aqi.ts";
+import { median } from "./geo.ts";
+import { ROADS, type RoadFlow } from "./traffic.ts";
 import type { District } from "./districts.ts";
 import { almatyHour } from "./time.ts";
 import type { ForecastPoint, Weather } from "./weather.ts";
@@ -93,13 +95,15 @@ export async function sensorCommunityStations(opts?: FetchOpts): Promise<Station
   return [...byLocation.values()];
 }
 
-type AirModel = { hourly: { time: string[]; pm2_5: (number | null)[] } };
+type AirModel = { hourly: { time: string[]; pm2_5: (number | null)[]; nitrogen_dioxide: (number | null)[] } };
 
 export type ModelResult = {
   /** текущее значение модели PM2.5 по каждому району */
   byDistrict: Record<string, number>;
   /** среднее по городу: 7 дней назад и 3 дня вперёд, почасово */
   series: ForecastPoint[];
+  /** NO₂ по городу сейчас и медиана за прошедшую неделю, мкг/м³ — маркер выхлопов */
+  no2: { now: number; weekMedian: number } | null;
 };
 
 /** Модель CAMS через Open-Meteo: сразу по всем опорным точкам районов. */
@@ -107,7 +111,7 @@ export async function airModel(districts: District[], opts?: FetchOpts): Promise
   const lat = districts.map((d) => d.anchor[1]).join(",");
   const lon = districts.map((d) => d.anchor[0]).join(",");
   const raw = await getJson<AirModel | AirModel[]>(
-    `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=pm2_5&past_days=7&forecast_days=3&timezone=Asia%2FAlmaty`,
+    `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=pm2_5,nitrogen_dioxide&past_days=7&forecast_days=3&timezone=Asia%2FAlmaty`,
     opts,
   );
   const list = Array.isArray(raw) ? raw : [raw];
@@ -126,7 +130,17 @@ export async function airModel(districts: District[], opts?: FetchOpts): Promise
     return { time, pm25: Math.round(avg * 10) / 10 };
   });
 
-  return { byDistrict, series: series.filter((p) => Number.isFinite(p.pm25)) };
+  const cityNo2 = times.map((_, t) => {
+    const vals = list.map((l) => l.hourly.nitrogen_dioxide?.[t]).filter((v): v is number => v != null);
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : NaN;
+  });
+  const past = cityNo2.slice(0, nowIdx + 1).filter(Number.isFinite);
+  const no2 =
+    Number.isFinite(cityNo2[nowIdx]) && past.length > 24
+      ? { now: Math.round(cityNo2[nowIdx] * 10) / 10, weekMedian: Math.round(median(past) * 10) / 10 }
+      : null;
+
+  return { byDistrict, series: series.filter((p) => Number.isFinite(p.pm25)), no2 };
 }
 
 type WeatherApi = {
@@ -155,6 +169,39 @@ export async function weather(opts?: FetchOpts): Promise<{ now: Weather; next: W
   }));
   const idx = Math.max(0, h.time.indexOf(almatyHour()));
   return { now: all[idx], next: all.slice(idx, idx + 24) };
+}
+
+type FlowApi = {
+  flowSegmentData: {
+    currentSpeed: number;
+    freeFlowSpeed: number;
+    roadClosure?: boolean;
+    coordinates?: { coordinate: { latitude: number; longitude: number }[] };
+  };
+};
+
+/**
+ * Скорость на магистралях — TomTom Traffic Flow. Ответ кешируется на 10 минут всегда,
+ * даже в сборщике: 8 дорог × 6 раз в час укладываются в бесплатный лимит.
+ */
+export async function trafficFlow(key: string): Promise<RoadFlow[]> {
+  const results = await Promise.allSettled(
+    ROADS.map((r) =>
+      getJson<FlowApi>(
+        `https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/10/json?point=${r.point[0]},${r.point[1]}&unit=KMPH&key=${key}`,
+        { revalidate: 600 },
+      ).then(({ flowSegmentData: f }) => ({
+        id: r.id,
+        name: r.name,
+        speed: f.roadClosure ? 0 : f.currentSpeed,
+        freeFlow: f.freeFlowSpeed,
+        coords: (f.coordinates?.coordinate ?? []).map((c) => [c.longitude, c.latitude] as [number, number]),
+      })),
+    ),
+  );
+  const ok = results.flatMap((x) => (x.status === "fulfilled" ? [x.value] : []));
+  if (ok.length === 0) throw new Error("TomTom: ни одна дорога не ответила");
+  return ok;
 }
 
 /** Станции: WAQI при наличии токена, иначе открытые датчики. */

@@ -6,11 +6,12 @@ import type { GeoJSONSource, Map as MlMap, Marker } from "maplibre-gl";
 import { levelOf } from "@/lib/aqi";
 import { DISTRICT_GEOJSON, DISTRICTS } from "@/lib/districts";
 import type { DistrictState, PlacedStation } from "@/lib/snapshot";
+import { flowColor, flowRatio, type RoadFlow } from "@/lib/traffic";
 
 // Карта на MapLibre и бесплатных тайлах OpenFreeMap: районы окрашены по индексу,
 // станции — точками, у каждого района — метка с индексом.
 
-type Props = { districts: DistrictState[]; stations: PlacedStation[] };
+type Props = { districts: DistrictState[]; stations: PlacedStation[]; roads: RoadFlow[] };
 
 const STYLE = "https://tiles.openfreemap.org/styles/dark";
 const CITY_BOUNDS: [[number, number], [number, number]] = [
@@ -28,6 +29,19 @@ function districtFeatures(districts: DistrictState[]) {
   } as GeoJSON.FeatureCollection;
 }
 
+function roadFeatures(roads: RoadFlow[]): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: roads
+      .filter((r) => r.coords.length > 1)
+      .map((r) => ({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: r.coords },
+        properties: { name: r.name, speed: r.speed, color: flowColor(flowRatio(r)) },
+      })),
+  };
+}
+
 function stationFeatures(stations: PlacedStation[]): GeoJSON.FeatureCollection {
   return {
     type: "FeatureCollection",
@@ -39,7 +53,7 @@ function stationFeatures(stations: PlacedStation[]): GeoJSON.FeatureCollection {
   };
 }
 
-export function CityMap({ districts, stations }: Props) {
+export function CityMap({ districts, stations, roads }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
   const markers = useRef<Marker[]>([]);
@@ -78,6 +92,14 @@ export function CityMap({ districts, stations }: Props) {
             source: "districts",
             paint: { "line-color": ["get", "color"], "line-width": 1.4, "line-opacity": 0.85 },
           });
+          m.addSource("roads", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+          m.addLayer({
+            id: "road-line",
+            type: "line",
+            source: "roads",
+            layout: { "line-cap": "round", "line-join": "round" },
+            paint: { "line-color": ["get", "color"], "line-width": ["interpolate", ["linear"], ["zoom"], 10, 2.5, 14, 5], "line-opacity": 0.9 },
+          });
           m.addSource("stations", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
           m.addLayer({
             id: "station-dot",
@@ -108,6 +130,19 @@ export function CityMap({ districts, stations }: Props) {
             m.getCanvas().style.cursor = "";
             popup.remove();
           });
+          m.on("mousemove", "road-line", (e) => {
+            m.getCanvas().style.cursor = "pointer";
+            const p = e.features?.[0]?.properties as { name: string; speed: number } | undefined;
+            if (!p) return;
+            popup
+              .setLngLat(e.lngLat)
+              .setHTML(`<div style="font-size:12px;color:#8b98ae">${p.name}</div><div style="font-size:15px;font-weight:600">${p.speed} км/ч</div>`)
+              .addTo(m);
+          });
+          m.on("mouseleave", "road-line", () => {
+            m.getCanvas().style.cursor = "";
+            popup.remove();
+          });
           setReady(true);
         });
       } catch (e) {
@@ -127,6 +162,7 @@ export function CityMap({ districts, stations }: Props) {
     if (!ready || !m) return;
     (m.getSource("districts") as GeoJSONSource).setData(districtFeatures(districts));
     (m.getSource("stations") as GeoJSONSource).setData(stationFeatures(stations));
+    (m.getSource("roads") as GeoJSONSource).setData(roadFeatures(roads));
 
     // метки районов — обычные DOM-элементы: свой шрифт и цвета без глифов карты
     (async () => {
@@ -141,7 +177,7 @@ export function CityMap({ districts, stations }: Props) {
         return new ml.Marker({ element: el }).setLngLat(anchor).addTo(m);
       });
     })();
-  }, [ready, districts, stations]);
+  }, [ready, districts, stations, roads]);
 
   return (
     <div className="relative h-full min-h-[340px] overflow-hidden rounded-b-2xl">

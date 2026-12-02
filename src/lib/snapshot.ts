@@ -1,8 +1,9 @@
 import { pm25ToAqi } from "./aqi.ts";
 import { DISTRICTS, districtAt, type DistrictId } from "./districts.ts";
 import { median } from "./geo.ts";
-import { airModel, stations as fetchStations, weather as fetchWeather, type Station } from "./sources.ts";
-import type { ForecastPoint, Weather } from "./weather.ts";
+import { airModel, stations as fetchStations, trafficFlow, weather as fetchWeather, type Station } from "./sources.ts";
+import { summarize, transportShare, type ShareEstimate, type TrafficSummary } from "./traffic.ts";
+import { isHeatingSeason, type ForecastPoint, type Weather } from "./weather.ts";
 
 export type DistrictState = {
   district: DistrictId;
@@ -46,6 +47,12 @@ export type Live = {
   weatherNext: Weather[];
   /** город: история 7 дней и прогноз 3 дня, модель */
   series: ForecastPoint[];
+  /** скорость на магистралях; null — нет ключа TomTom или нет ответа */
+  traffic: TrafficSummary | null;
+  /** NO₂ по городу (модель CAMS), мкг/м³ */
+  no2: { now: number; weekMedian: number } | null;
+  /** оценка доли транспорта в PM2.5 и сколько это мкг/м³ */
+  transport: (ShareEstimate & { pm25: number }) | null;
 };
 
 /**
@@ -54,21 +61,43 @@ export type Live = {
  */
 export async function takeLive(revalidate?: number): Promise<Live> {
   const opts = { revalidate };
-  const [st, model, wx] = await Promise.allSettled([fetchStations(opts), airModel(DISTRICTS, opts), fetchWeather(opts)]);
+  const tomtom = process.env.TOMTOM_API_KEY;
+  const [st, model, wx, tr] = await Promise.allSettled([
+    fetchStations(opts),
+    airModel(DISTRICTS, opts),
+    fetchWeather(opts),
+    tomtom ? trafficFlow(tomtom) : Promise.resolve(null),
+  ]);
 
   const placed: PlacedStation[] =
     st.status === "fulfilled" ? st.value.list.map((s) => ({ ...s, district: districtAt(s.lon, s.lat) })).filter((s) => s.district) : [];
   const modelPm25 = model.status === "fulfilled" ? model.value.byDistrict : {};
 
-  for (const r of [st, model, wx]) if (r.status === "rejected") console.error("источник недоступен:", r.reason);
+  for (const r of [st, model, wx, tr]) if (r.status === "rejected") console.error("источник недоступен:", r.reason);
+
+  const districts = aggregate(placed, modelPm25);
+  const traffic = tr.status === "fulfilled" && tr.value ? summarize(tr.value) : null;
+  const no2 = model.status === "fulfilled" ? model.value.no2 : null;
+  const cityPm25 = districts.length ? median(districts.map((d) => d.pm25)) : NaN;
+  const now = new Date();
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Almaty", hour: "2-digit", hourCycle: "h23" }).format(now));
+  const share = transportShare({
+    congestion: traffic?.congestion ?? null,
+    hour,
+    heating: isHeatingSeason(now),
+    no2Ratio: no2 && no2.weekMedian > 0 ? no2.now / no2.weekMedian : null,
+  });
 
   return {
     takenAt: new Date().toISOString(),
     provider: st.status === "fulfilled" ? st.value.provider : "нет связи со станциями",
     stations: placed,
-    districts: aggregate(placed, modelPm25),
+    districts,
     weather: wx.status === "fulfilled" ? wx.value.now : null,
     weatherNext: wx.status === "fulfilled" ? wx.value.next : [],
     series: model.status === "fulfilled" ? model.value.series : [],
+    traffic,
+    no2,
+    transport: Number.isFinite(cityPm25) ? { ...share, pm25: Math.round(((cityPm25 * share.share) / 100) * 10) / 10 } : null,
   };
 }
