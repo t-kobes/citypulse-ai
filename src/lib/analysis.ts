@@ -77,7 +77,9 @@ const SYSTEM = `Ты — дежурный аналитик ситуационн�
 Пиши по-русски, коротко и по делу, как в служебной сводке. Не выдумывай цифры, источники выбросов и названия предприятий —
 опирайся только на данные ниже. Алматы стоит в котловине у гор: зимой смог держат штиль, температурная инверсия и низкий слой
 перемешивания, а главные источники — ТЭЦ на угле, печное отопление частного сектора и транспорт.
-Службы: ${SERVICES.map((s) => `${s.id} — ${s.name}`).join("; ")}. ДЧС (emergency) подключай только при индексе выше 300.`;
+Службы: ${SERVICES.map((s) => `${s.id} — ${s.name}`).join("; ")}. ДЧС (emergency) подключай только при индексе выше 300.
+Погодные причины бери только из списка «Погодные факторы» — он рассчитан по правилам. Если инверсии или низкого слоя
+перемешивания нет в списке, не упоминай их. Время улучшения бери только из прогноза в данных.`;
 
 const SCHEMA = {
   type: "object",
@@ -109,6 +111,13 @@ function describe(i: AnalysisInput): string {
     i.weather
       ? `Погода сейчас: ветер ${Math.round(i.weather.windKmh)} км/ч, у земли ${Math.round(i.weather.tempC)}°, на 850 гПа ${Math.round(i.weather.temp850C)}°, слой перемешивания ${Math.round(i.weather.boundaryLayerM)} м.`
       : "Погода: нет данных.",
+    `Погодные факторы: ${
+      i.weather
+        ? factors(i.weather, i.now)
+            .map((f) => `${f.label} (${f.worsens ? "ухудшает" : "помогает"}) — ${f.detail}`)
+            .join(" ") || "нет выраженных факторов."
+        : "нет данных."
+    }`,
     `Прогноз PM2.5 по городу на 24 часа (локальное время): ${i.forecast
       .slice(0, 24)
       .filter((_, k) => k % 3 === 0)
@@ -147,7 +156,8 @@ export async function analyze(i: AnalysisInput): Promise<Analysis> {
     return {
       summary: ai.summary,
       causes: ai.causes.slice(0, 3),
-      outlook: ai.outlook,
+      // у учений цифры условные — прогноз от модели только запутает, берём текст правил
+      outlook: i.kind === "drill" ? fallback.outlook : ai.outlook,
       actions: actions.length ? actions : fallback.actions,
       source: "ai",
     };
