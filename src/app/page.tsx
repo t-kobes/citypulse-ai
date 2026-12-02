@@ -1,10 +1,12 @@
 import { after, connection } from "next/server";
+import { Assistant } from "@/components/Assistant";
 import { CityMap } from "@/components/CityMap";
 import { AutoRefresh, DrillControl } from "@/components/Controls";
 import { Districts } from "@/components/Districts";
 import { Header } from "@/components/Header";
 import { Incidents } from "@/components/Incidents";
 import { Summary } from "@/components/Summary";
+import { Transport } from "@/components/Transport";
 import { Trend } from "@/components/Trend";
 import { Panel } from "@/components/ui";
 import { Why } from "@/components/Why";
@@ -51,6 +53,7 @@ export default async function Page() {
   return (
     <main className="mx-auto flex max-w-[1500px] flex-col gap-4 px-4 py-5 sm:px-6 lg:py-6">
       <AutoRefresh />
+      <Assistant />
       <Header provider={live.provider} takenAt={live.takenAt} now={now} />
       <Summary districts={live.districts} stations={live.stations.length} incidents={openCount} />
 
@@ -58,7 +61,7 @@ export default async function Page() {
         <div className="flex min-w-0 flex-col gap-4">
           <Panel title="Карта районов" aside={<span className="text-xs text-faint">цвет — индекс AQI по PM2.5</span>} className="flex h-[440px] flex-col lg:h-[520px]">
             <div className="min-h-0 flex-1">
-              <CityMap districts={live.districts} stations={live.stations} />
+              <CityMap districts={live.districts} stations={live.stations} roads={live.traffic?.roads ?? []} />
             </div>
           </Panel>
 
@@ -66,9 +69,14 @@ export default async function Page() {
             <Panel title="Районы">
               <Districts districts={live.districts} />
             </Panel>
-            <Panel title="Почему такой воздух">
-              <Why weather={live.weather} now={now} />
-            </Panel>
+            <div className="flex min-w-0 flex-col gap-4">
+              <Panel title="Почему такой воздух">
+                <Why weather={live.weather} now={now} />
+              </Panel>
+              <Panel title="Дороги и транспорт">
+                <Transport traffic={live.traffic} no2={live.no2} transport={live.transport} />
+              </Panel>
+            </div>
           </div>
         </div>
 
