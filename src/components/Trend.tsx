@@ -99,10 +99,14 @@ export function Trend({ model, measured, nowKey }: Props) {
         </span>
         {measured.length > 2 && (
           <span className="inline-flex items-center gap-2">
-            <span className="h-0.5 w-5 bg-ink" /> станции, среднее по районам
+            <span className="h-0.5 w-5 bg-ink" /> станции, среднее по районам со станциями
           </span>
         )}
       </div>
+      <p className="px-2 pt-2 text-[11px] leading-snug text-faint sm:px-0">
+        Модель CAMS считает воздух ячейками около 40 км: она показывает фон и тренд по городу и сглаживает локальные пики. Точные значения по
+        районам — у станций, их история копится в базе с 2 декабря 2026 года.
+      </p>
     </div>
   );
 }

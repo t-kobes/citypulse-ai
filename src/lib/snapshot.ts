@@ -89,7 +89,8 @@ export async function takeLive(revalidate?: number): Promise<Live> {
   });
 
   return {
-    takenAt: new Date().toISOString(),
+    // свежесть — по самому свежему замеру станции, а не по времени открытия страницы
+    takenAt: placed.length ? placed.map((p) => p.updatedAt).sort().at(-1)! : new Date().toISOString(),
     provider: st.status === "fulfilled" ? st.value.provider : "нет связи со станциями",
     stations: placed,
     districts,
