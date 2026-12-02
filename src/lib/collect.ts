@@ -27,8 +27,13 @@ export type CollectResult =
 export async function collect(force = false): Promise<CollectResult> {
   if (!dbReady) return { skipped: "база не настроена" };
 
+  // истёкшие учения закрываем при каждом вызове — даже когда снимок ещё свежий
+  const expired = await expireDrills();
+
   const last = await lastReadingAt();
-  if (!force && last && Date.now() - new Date(last).getTime() < STEP_MS - 60_000) return { skipped: "данные свежие" };
+  if (!force && last && Date.now() - new Date(last).getTime() < STEP_MS - 60_000) {
+    return { skipped: expired ? `данные свежие, закрыто учений: ${expired}` : "данные свежие" };
+  }
 
   const now = new Date();
   const live = await takeLive();
@@ -88,6 +93,15 @@ export async function collect(force = false): Promise<CollectResult> {
     updated,
     resolved: p.resolve.length + resolvedForecast.resolved,
   };
+}
+
+async function expireDrills(): Promise<number> {
+  const now = new Date();
+  const drills = (await openIncidents()).filter((i) => i.kind === "drill" && i.expires_at && new Date(i.expires_at) <= now);
+  for (const d of drills) {
+    await updateIncident(d.id, { status: "resolved", resolved_at: d.expires_at!, resolved_by: "expired" });
+  }
+  return drills.length;
 }
 
 /** Прогнозное предупреждение по городу: открываем, когда модель видит смог в ближайшие сутки. */
